@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legal Q&A Chat Analyst</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Light gray background */
+        }
+        .chat-container {
+            /* Fixed position for the floating, centered app look */
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 95%;
+            max-width: 600px;
+            height: 90vh;
+            max-height: 800px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.05);
+            border-radius: 1.5rem; /* Rounded corners */
+            overflow: hidden; /* Important for containing scrollable chat and fixed header/footer */
+        }
+        .setup-view {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem;
+            text-align: center;
+            height: 100%;
+            background: linear-gradient(145deg, #e0f2f1, #b2dfdb); /* Light, calming gradient */
+        }
+        .chat-view {
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            height: 100%;
+            background-color: #ffffff;
+        }
+        .user-bubble {
+            background-color: #3b82f6; /* Blue for user */
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 0;
+        }
+        .ai-bubble {
+            background-color: #e5e7eb; /* Light gray for AI */
+            color: #1f2937;
+            align-self: flex-start;
+            border-bottom-left-radius: 0;
+        }
+        /* Style for the sticky suggested questions container */
+        .sticky-suggestions {
+            background-color: #f9fafb; /* Slightly off-white background for visibility */
+            border-bottom: 1px solid #e5e7eb;
+            padding: 1rem 0;
+            z-index: 10;
+        }
+        .chip {
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .chip:hover {
+            background-color: #bfdbfe; /* Light blue on hover */
+            transform: translateY(-1px);
+        }
+        /* Custom scrollbar for chat history */
+        #chatHistory::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chatHistory::-webkit-scrollbar-thumb {
+            background-color: #9ca3af;
+            border-radius: 3px;
+        }
+        #chatHistory::-webkit-scrollbar-track {
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Main Floating Chat Container -->
+    <div class="chat-container">
+
+        <!-- 1. Setup View (Initial Screen) -->
+        <div id="setupView" class="setup-view">
+            <h1 class="text-4xl font-extrabold mb-4 text-gray-800">Legal-Ease Analyst</h1>
+            <p class="text-lg text-gray-600 mb-8">Paste your Terms & Conditions, EULA, or Privacy Policy below for instant, risk-focused analysis.</p>
+
+            <textarea id="documentInput" rows="10" placeholder="Paste your legal document here..."
+                      class="w-full p-4 border-2 border-gray-300 rounded-xl focus:ring-4 focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-lg text-gray-700"></textarea>
+
+            <button onclick="startAnalysis()" id="analyzeButton"
+                    class="mt-6 w-full py-3 px-4 bg-blue-600 text-white font-semibold rounded-xl shadow-md hover:bg-blue-700 transition duration-150 ease-in-out transform hover:scale-[1.01] flex items-center justify-center">
+                Analyze and Start Chat
+            </button>
+            <div id="setupError" class="text-red-600 mt-4 font-medium hidden"></div>
+        </div>
+
+        <!-- 2. Chat View (Main Interaction Screen) -->
+        <div id="chatView" class="chat-view">
+            <header class="p-4 bg-blue-700 text-white shadow-lg flex justify-between items-center">
+                <h2 class="text-xl font-bold">Legal Document Q&A</h2>
+                <button onclick="resetApp()" class="text-sm px-3 py-1 border border-white rounded-full hover:bg-white hover:text-blue-700 transition">Reset</button>
+            </header>
+
+            <!-- Chat History Area -->
+            <div id="chatHistory" class="flex-1 overflow-y-auto p-4 space-y-4">
+                <!-- Chat messages will be appended here -->
+
+                <!-- Sticky Suggested Questions Area -->
+                <div id="suggestedQuestions" class="sticky-suggestions sticky top-0 bg-white">
+                    <p class="text-sm font-semibold text-gray-600 mb-2 px-4">Suggested Questions:</p>
+                    <div class="flex flex-wrap gap-2 px-4">
+                        <span class="chip bg-blue-100 text-blue-800 text-sm font-medium px-3 py-1 rounded-full shadow-sm"
+                            onclick="sendMessage('What are my biggest risks under this agreement?')">Biggest Risks?</span>
+                        <span class="chip bg-blue-100 text-blue-800 text-sm font-medium px-3 py-1 rounded-full shadow-sm"
+                            onclick="sendMessage('What data is the company collecting from me?')">Data Collected?</span>
+                        <span class="chip bg-blue-100 text-blue-800 text-sm font-medium px-3 py-1 rounded-full shadow-sm"
+                            onclick="sendMessage('What rights do I give up by agreeing to these terms?')">Rights Given Up?</span>
+                        <span class="chip bg-blue-100 text-blue-800 text-sm font-medium px-3 py-1 rounded-full shadow-sm"
+                            onclick="sendMessage('Can the company terminate my account without warning?')">Termination Clauses?</span>
+                        <span class="chip bg-blue-100 text-blue-800 text-sm font-medium px-3 py-1 rounded-full shadow-sm"
+                            onclick="sendMessage('What is the company\'s maximum liability to me?')">Liability Limit?</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Input Footer -->
+            <footer class="p-4 border-t border-gray-200 bg-white">
+                <div class="flex space-x-2">
+                    <input type="text" id="userInput" placeholder="Ask a question about the document..."
+                           class="flex-1 p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-150"
+                           onkeypress="if(event.key === 'Enter') document.getElementById('sendButton').click()">
+                    <button onclick="sendMessage()" id="sendButton"
+                            class="p-3 bg-blue-600 text-white rounded-xl shadow-md hover:bg-blue-700 transition duration-150 ease-in-out transform hover:scale-105">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                        </svg>
+                    </button>
+                </div>
+                <div id="chatStatus" class="text-sm text-gray-500 mt-2">Ready.</div>
+            </footer>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // 🛑 IMPORTANT: If running this file locally (e.g., in VS Code), you MUST
+        // replace the empty string below with your actual Gemini API Key (e.g., const apiKey = "AIzaSy...").
+        // If running in a compatible environment, the key will be injected automatically.
+        const apiKey = "AIzaSyB7NRJFfBVIzSvfcQUHCb5kdpEw-4yc8-8";
+
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const setupView = document.getElementById('setupView');
+        const chatView = document.getElementById('chatView');
+        const chatHistoryDiv = document.getElementById('chatHistory');
+        const userInput = document.getElementById('userInput');
+        const chatStatus = document.getElementById('chatStatus');
+        const documentInput = document.getElementById('documentInput');
+        const setupError = document.getElementById('setupError');
+
+        // Initial Chat History: Starts with the system prompt and the loaded document content.
+        let chatHistory = [];
+        let documentContext = "";
+
+        function addMessageToHistory(role, text) {
+            const bubbleClasses = role === 'user' ? 'user-bubble' : 'ai-bubble';
+            const alignmentClasses = role === 'user' ? 'justify-end' : 'justify-start';
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex ${alignmentClasses} mb-2`;
+            messageDiv.innerHTML = `
+                <div class="max-w-xs md:max-w-md lg:max-w-lg p-3 rounded-xl shadow ${bubbleClasses}">
+                    ${text.replace(/\n/g, '<br>')}
+                </div>
+            `;
+            chatHistoryDiv.appendChild(messageDiv);
+            chatHistoryDiv.scrollTop = chatHistoryDiv.scrollHeight; // Scroll to bottom
+        }
+
+        function renderWelcomeMessage() {
+            // This renders the welcome message *after* the document context is loaded.
+            const welcomeMessage = `
+                <p>✅ **Document Loaded Successfully.**</p>
+                <p>I am your Legal Q&A Analyst, ready to help you understand your document. All my answers will be based solely on the text you provided.</p>
+                <p>Ask a question below or click on one of the **Suggested Questions** above to get started!</p>
+            `;
+            addMessageToHistory('model', welcomeMessage);
+        }
+
+        function resetApp() {
+            documentContext = "";
+            chatHistory = [];
+            setupView.style.display = 'flex';
+            chatView.style.display = 'none';
+            documentInput.value = '';
+            // Clear all messages except the welcome and sticky section
+            chatHistoryDiv.querySelectorAll('.flex.justify-end, .flex.justify-start').forEach(el => el.remove());
+        }
+
+        function startAnalysis() {
+            documentContext = documentInput.value.trim();
+            if (!documentContext) {
+                setupError.textContent = "Please paste the legal document text before analyzing.";
+                setupError.classList.remove('hidden');
+                return;
+            }
+
+            setupError.classList.add('hidden');
+            
+            // Set up the initial chat history with the system instruction and context
+            const systemInstruction = "You are a specialized Legal Document Analyst. Your primary goal is to answer user questions, explain clauses, and identify risks based ONLY on the following legal text. Do not use external knowledge. Use clear, simple language and refer to the specific section or clause where possible.";
+
+            chatHistory.push({
+                role: "user",
+                parts: [{ 
+                    text: `ANALYZE THIS DOCUMENT: ${documentContext}` 
+                }]
+            });
+            
+            // Transition to the chat view
+            setupView.style.display = 'none';
+            chatView.style.display = 'flex';
+
+            renderWelcomeMessage();
+        }
+
+        async function sendMessage(questionText = null) {
+            const userQuery = questionText || userInput.value.trim();
+            if (!userQuery) return;
+
+            // Clear input box and add user message to history
+            userInput.value = '';
+            addMessageToHistory('user', userQuery);
+
+            chatStatus.textContent = "Analyzing document...";
+            document.getElementById('sendButton').disabled = true;
+
+            const finalChatHistory = [...chatHistory, { role: "user", parts: [{ text: userQuery }] }];
+
+            // API Key Validation (for local testing)
+            if (!apiKey) {
+                const error = "API Key is missing. This application requires an environment-provided API key or a manually pasted key for local testing.";
+                addMessageToHistory('model', `❌ **Summary Failed**<br>${error}`);
+                console.error(error);
+                chatStatus.textContent = "Ready.";
+                document.getElementById('sendButton').disabled = false;
+                return;
+            }
+
+            const payload = {
+                contents: finalChatHistory,
+                systemInstruction: {
+                    parts: [{ text: "You are a specialized Legal Document Analyst. Your primary goal is to answer user questions, explain clauses, and identify risks based ONLY on the following legal text. Do not use external knowledge. Use clear, simple language and refer to the specific section or clause where possible." }]
+                },
+            };
+
+            let responseText = "";
+
+            try {
+                const maxRetries = 3;
+                let delay = 1000;
+
+                for (let i = 0; i < maxRetries; i++) {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        responseText = result.candidates?.[0]?.content?.parts?.[0]?.text || "I apologize, the model returned an empty response.";
+                        break; // Success
+                    } else if (response.status === 429 && i < maxRetries - 1) {
+                        // Handle rate limiting with exponential backoff
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        continue;
+                    } else {
+                        throw new Error(`API Error: ${response.status} - ${response.statusText}`);
+                    }
+                }
+            } catch (error) {
+                console.error("Fetch error:", error);
+                if (error.message.includes('403')) {
+                    responseText = `❌ **Request Failed**<br>API Error: Permission Denied (403). Please ensure your Gemini API Key is correctly entered in the code and is valid.`;
+                } else if (error.message.includes('Failed to fetch')) {
+                    responseText = `❌ **Request Failed**<br>Network Error/CORS Issue. If running locally, please ensure you are using a local server (like VS Code's Live Server) and not opening the file directly.`;
+                } else {
+                    responseText = `❌ **An unexpected error occurred:** ${error.message}`;
+                }
+            }
+
+            // Update history and UI
+            addMessageToHistory('model', responseText);
+            chatHistory.push({ role: 'model', parts: [{ text: responseText }] });
+
+            chatStatus.textContent = "Ready.";
+            document.getElementById('sendButton').disabled = false;
+        }
+
+        // Initialize the app view
+        window.onload = () => {
+             // We do not start analysis here; we wait for the user to click the button.
+        };
+
+        // Expose the functions globally for HTML event handlers
+        window.startAnalysis = startAnalysis;
+        window.sendMessage = sendMessage;
+        window.resetApp = resetApp;
+    </script>
+</body>
+</html>
